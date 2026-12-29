@@ -18,3 +18,5 @@
     - 'Fixed the block configuration popover not closing in the CMS page editor'
 '2.1.0':
     - 'Cross-request config cache for BlockManager::getConfigs()'
+    - 'Shared field includes with nested include resolution'
+    - 'Recently used blocks pinned to the Add Block palette'
