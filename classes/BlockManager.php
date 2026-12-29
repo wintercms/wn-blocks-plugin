@@ -175,10 +175,18 @@ class BlockManager
                     'label'   => $def['title']       ?? $name,
                     'type'    => $fieldType,
                 ];
-                if (isset($def['default']))     $field['default'] = $def['default'];
-                if (!empty($def['description'])) $field['comment'] = $def['description'];
-                if (!empty($def['placeholder'])) $field['placeholder'] = $def['placeholder'];
-                if (!empty($def['options']))     $field['options'] = $def['options'];
+                if (isset($def['default'])) {
+                    $field['default'] = $def['default'];
+                }
+                if (!empty($def['description'])) {
+                    $field['comment'] = $def['description'];
+                }
+                if (!empty($def['placeholder'])) {
+                    $field['placeholder'] = $def['placeholder'];
+                }
+                if (!empty($def['options'])) {
+                    $field['options'] = $def['options'];
+                }
 
                 $fromComponent[$name] = $field;
             }
