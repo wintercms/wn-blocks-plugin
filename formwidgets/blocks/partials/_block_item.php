@@ -1,5 +1,9 @@
 <?php
 $groupCode = $this->getGroupCodeFromIndex($indexValue);
+if (!$this->hasBlockDefinition($groupCode)) {
+    echo $this->makePartial('block_item_unavailable', ['widget' => $widget, 'indexValue' => $indexValue]);
+    return;
+}
 $groupConfig = $this->getGroupConfigFromIndex($indexValue);
 $itemTitle = $this->getGroupTitle($groupCode);
 $itemDescription = $this->getGroupDescription($groupCode);

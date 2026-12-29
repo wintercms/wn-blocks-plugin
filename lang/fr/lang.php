@@ -20,6 +20,9 @@ return [
             'media_file' => 'Fichier',
         ],
     ],
+    'errors' => [
+        'unavailable_block' => 'Ce type de bloc n\'est pas disponible ici. Son contenu reste inchangé à l\'enregistrement.',
+    ],
     'tabs' => [
         'display' => 'Apparence',
     ],
