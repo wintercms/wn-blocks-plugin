@@ -4,7 +4,7 @@ $code = is_scalar($data['_group'] ?? null) ? (string) $data['_group'] : '';
 ?>
 <li class="field-repeater-item field-block-item field-block-item-unavailable">
 
-    <?php if (!$this->previewMode) : ?>
+    <?php if (!$this->previewMode): ?>
         <div class="repeater-item-remove">
             <button
                 type="button"
@@ -29,7 +29,7 @@ $code = is_scalar($data['_group'] ?? null) ? (string) $data['_group'] : '';
     <div class="field-repeater-form">
         <p class="help-block"><?= e(trans('winter.blocks::lang.errors.unavailable_block')) ?></p>
 
-        <?php if (!$this->previewMode) : ?>
+        <?php if (!$this->previewMode): ?>
             <input type="hidden" name="<?= $widget->arrayName ?>[_group]" value="<?= e($code) ?>">
             <input type="hidden" name="<?= $widget->arrayName ?>[_unavailable]" value="<?= e($this->encodeUnavailableData($data)) ?>">
         <?php endif ?>
