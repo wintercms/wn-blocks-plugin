@@ -223,6 +223,9 @@
         // .field-blocks, which core's delegated handler does not match.
         function afterPaste(fieldBlocks, targetLi, position) {
             var added = itemsOf(fieldBlocks).last()[0];
+            // Mark it before the page observer runs, so that an "add before"
+            // started while this request was in flight does not take this block.
+            if (added) { added.__blockPasted = true; }
             if (added && targetLi && targetLi.parentNode === added.parentNode) {
                 added.parentNode.insertBefore(
                     added,
@@ -473,7 +476,8 @@
                         if (node.nodeType === 1 && node.classList &&
                                 node.classList.contains('field-block-item') &&
                                 pending.targetLi.parentNode === node.parentNode &&
-                                !pending.existing.has(node)) {
+                                !pending.existing.has(node) &&
+                                !node.__blockPasted) {
                             window.__pendingPasteMove = null;
                             // Move the new item to sit before the chosen block.
                             node.parentNode.insertBefore(node, pending.targetLi);
