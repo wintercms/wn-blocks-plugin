@@ -96,9 +96,9 @@ $itemIcon = $this->getGroupIcon($groupCode);
                  * below unaffected; only the rich preview is deferred. See the
                  * lazy-init script in _block.php.
                  */
-                if (($field->type ?? null) === 'richeditor') {
-                    $fieldHtml = preg_replace('/data-control="richeditor"/', 'data-control-deferred="richeditor"', $fieldHtml, 1);
-                }
+            if (($field->type ?? null) === 'richeditor') {
+                $fieldHtml = preg_replace('/data-control="richeditor"/', 'data-control-deferred="richeditor"', $fieldHtml, 1);
+            }
             ?>
             <?= $fieldHtml ?>
         <?php endforeach ?>
