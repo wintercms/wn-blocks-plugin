@@ -6,8 +6,8 @@
     <?= $style ? 'data-style="'.$style.'"' : '' ?>
     data-mode="<?= $mode ?>"
     data-widget-id="<?= $this->getId() ?>"
-    <?php if ($mode === 'grid'): ?> data-columns="<?= $columns ?>" <?php endif ?>
-    <?php if ($sortable) : ?>
+    <?= $mode === 'grid' ? 'data-columns="' . $columns . '"' : '' ?>
+    <?php if ($sortable): ?>
     data-sortable="true"
     data-sortable-container="#<?= $this->getId('items') ?>"
     data-sortable-handle=".<?= $this->getId('items') ?>-handle"
@@ -18,7 +18,7 @@
     <?php endif ?>
 
     <ul id="<?= $this->getId('items') ?>" class="field-repeater-items field-block-items">
-        <?php foreach ($formWidgets as $index => $widget) : ?>
+        <?php foreach ($formWidgets as $index => $widget): ?>
             <?= $this->makePartial('block_item', [
                 'widget' => $widget,
                 'indexValue' => $index,
@@ -32,7 +32,7 @@
         ]) ?>
     </ul>
 
-    <?php if (!$this->previewMode) : ?>
+    <?php if (!$this->previewMode): ?>
         <input type="hidden" name="<?= $this->alias; ?>_loaded" value="1">
     <?php endif ?>
 
@@ -65,7 +65,7 @@
                 <div class="scroll-wrapper">
 
                     <div class="control-filelist filelist-hero blocks-group-grid" data-control="filelist">
-                        <?php foreach ($groupDefinitions as $item) : ?>
+                        <?php foreach ($groupDefinitions as $item): ?>
                             <div class="blocks-group-item">
                                 <a
                                     href="javascript:;"
