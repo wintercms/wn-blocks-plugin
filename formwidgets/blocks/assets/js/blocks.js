@@ -267,6 +267,8 @@
                 $addItemBtn = this.$el.find('> .field-repeater-items > .field-repeater-add-item')
 
             $addItemBtn.toggle(repeatedItems < this.options.maxItems)
+            this.$el.find('> .field-repeater-items > .field-repeater-item > .repeater-item-remove > [data-block-insert-before]')
+                .toggle(repeatedItems < this.options.maxItems)
         }
     }
 

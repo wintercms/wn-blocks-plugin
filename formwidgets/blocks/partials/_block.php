@@ -130,6 +130,7 @@
                 '.block-item-action:hover,.block-item-action:focus{opacity:1;' +
                 'background:rgba(0,0,0,.06);color:#333;text-decoration:none}' +
                 '.block-item-action-remove:hover{color:#cc3300}' +
+                '.block-item-toolbar.disabled>.block-item-action-remove{display:none!important}' +
                 '.field-block-item.collapsed>.repeater-item-remove .repeater-item-collapse-one' +
                 '{transform:rotate(180deg)}';
             var style = document.createElement('style');
@@ -203,24 +204,59 @@
                 });
         }
 
+        // The core widget instance behind a .field-blocks element.
+        function widgetFor(fieldBlocks) {
+            return (typeof $ !== 'undefined' && fieldBlocks) ? $(fieldBlocks).data('wn.blocks') : null;
+        }
+
+        function itemsOf(fieldBlocks) {
+            return $(fieldBlocks).children('.field-repeater-items').children('.field-block-item');
+        }
+
+        function isFull(fieldBlocks) {
+            var widget = widgetFor(fieldBlocks);
+            var max = widget && widget.options && widget.options.maxItems;
+            return !!max && itemsOf(fieldBlocks).length >= max;
+        }
+
+        // The bookkeeping core does after its own add requests. Ours start on
+        // .field-blocks, which core's delegated handler does not match.
+        function afterPaste(fieldBlocks, targetLi, position) {
+            var added = itemsOf(fieldBlocks).last()[0];
+            if (added && targetLi && targetLi.parentNode === added.parentNode) {
+                added.parentNode.insertBefore(
+                    added,
+                    position === 'before' ? targetLi : targetLi.nextSibling
+                );
+            }
+            cleanupAddItems(fieldBlocks);
+            var widget = widgetFor(fieldBlocks);
+            if (widget) { widget.togglePrompt(); }
+            $(fieldBlocks).closest('[data-field-name]').trigger('change.oc.formwidget');
+        }
+
         // Fire onAddItem with the copied block's data so the server renders the
-        // new item fully populated. We only remember where to move the new <li>
-        // once it arrives; the server handles all field population.
-        // `position` is 'after' (default — the palette's "Paste
-        // block" entry when opened normally) or 'before' (the per-item
-        // "Add / paste before" button), relative to `targetLi`.
+        // new item fully populated. Each request keeps its own destination, so a
+        // failed or overlapping request cannot move another block.
+        // `position` is 'after' or 'before', relative to `targetLi`; without a
+        // target the item stays at the end.
         function requestPaste(fieldBlocks, payload, targetLi, position) {
             var handler = findAddHandler(fieldBlocks);
             if (!handler || typeof $ === 'undefined' || !payload || !payload.group) { return; }
-            window.__pendingPasteMove = { targetLi: targetLi || null, position: position || 'after' };
-            $(window).one('ajaxUpdateComplete', function () {
-                cleanupAddItems(fieldBlocks);
-            });
+            if (isFull(fieldBlocks)) { return; }
             $(fieldBlocks).request(handler, {
                 data: {
                     _repeater_group: payload.group,
                     _paste_data: JSON.stringify(payload.data || {}),
                     _paste_config: payload.config || ''
+                },
+                success: function (data, textStatus, jqXHR) {
+                    var update = this.success(data, textStatus, jqXHR);
+                    if (update) {
+                        update.done(function () {
+                            afterPaste(fieldBlocks, targetLi, position);
+                        });
+                    }
                 }
             });
         }
@@ -234,8 +270,10 @@
             if (!btn) { return; }
             e.preventDefault();
             e.stopPropagation();
-            var item = btn.closest('.field-repeater-item');
-            if (item) { item.classList.toggle('collapsed'); }
+            // Core's own handler covers accordion mode, Ctrl/Meta-click and the
+            // collapsed title.
+            var widget = widgetFor(btn.closest('.field-blocks'));
+            if (widget) { widget.toggleCollapse(e); }
         });
 
         // Copy button: place the block's field values on the clipboard (non-destructive).
@@ -295,6 +333,7 @@
                 // Opened from the bottom "Add new item" control, there's no pending
                 // target, so this just appends as before.
                 var pending = window.__pendingPasteMove;
+                window.__pendingPasteMove = null;
                 requestPaste(
                     capturedFieldBlocks,
                     capturedPayload,
@@ -334,7 +373,10 @@
             if (!li || !fieldBlocks) { return; }
 
             window.__activeBlocksWidget = fieldBlocks;
-            window.__pendingPasteMove = { targetLi: li, position: 'before' };
+            // Remember which blocks already exist, so that dragging one of them
+            // later is not mistaken for the block being added.
+            var existing = new WeakSet(itemsOf(fieldBlocks).toArray());
+            window.__pendingPasteMove = { targetLi: li, position: 'before', existing: existing };
 
             var instance = (typeof $ !== 'undefined') ? $(fieldBlocks).data('wn.blocks') : null;
             if (instance && typeof instance.clickAddGroupButton === 'function') {
@@ -422,25 +464,19 @@
         var scheduled = false;
         var relevantNewNodes = false;
         var observer = new MutationObserver(function (mutations) {
-            // When a paste is pending, find the newly added block <li>, move it after
-            // the source block, and fill its fields — all before the debounced runAll fires.
+            // After "add before", move the newly added block <li> above the chosen
+            // block, before the debounced runAll fires.
             if (window.__pendingPasteMove) {
                 var pending = window.__pendingPasteMove;
                 for (var i = 0; i < mutations.length; i++) {
                     mutations[i].addedNodes.forEach(function (node) {
                         if (node.nodeType === 1 && node.classList &&
-                                node.classList.contains('field-block-item')) {
+                                node.classList.contains('field-block-item') &&
+                                pending.targetLi.parentNode === node.parentNode &&
+                                !pending.existing.has(node)) {
                             window.__pendingPasteMove = null;
-                            // The server already populated the fields; we only
-                            // move the new item to sit before/after the target block.
-                            if (pending.targetLi && pending.targetLi.parentNode) {
-                                pending.targetLi.parentNode.insertBefore(
-                                    node,
-                                    pending.position === 'before'
-                                        ? pending.targetLi
-                                        : pending.targetLi.nextSibling
-                                );
-                            }
+                            // Move the new item to sit before the chosen block.
+                            node.parentNode.insertBefore(node, pending.targetLi);
                         }
                     });
                 }

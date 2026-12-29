@@ -156,7 +156,7 @@ inspector)* and **delete**.
 
 There are no separate cut and duplicate buttons: copy and delete moves a block, and copy and paste before duplicates it.
 
-Pasting respects the widget's `allow` / `ignore` / `tags` constraints: the paste entry only appears where the copied block type is offered. The clipboard lasts for the browser session (`sessionStorage`), so you can paste across different pages in the same tab.
+The paste entry only appears where the "Add Block" list offers the copied block type. It is not shown, and add / paste before is hidden, once `maxItems` is reached. The clipboard lasts for the browser session (`sessionStorage`), so you can paste across different pages in the same tab.
 
 Rich-text editors start only when their block scrolls near the viewport, which keeps pages with many rich-text blocks responsive.
 

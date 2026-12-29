@@ -21,6 +21,12 @@
         white-space: nowrap;
     }
 
+    // At minItems core marks the whole toolbar as disabled: keep the other
+    // actions available and hide only Delete.
+    .field-block-item > .block-item-toolbar.disabled > .block-item-action-remove {
+        display: none !important;
+    }
+
     .block-item-action {
         float: none;
         flex: 0 0 auto;

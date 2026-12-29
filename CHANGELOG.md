@@ -7,7 +7,8 @@
   copy, add / paste before, config, delete). Copy places the block's full field
   data on the clipboard (`sessionStorage`); a "Paste block" entry in the "Add
   Block" palette inserts it before a chosen block or at the end. The entry only
-  appears where the copied block type is offered (`allow`/`ignore`/`tags`).
+  appears where the add list offers the copied block type, and nothing is added
+  past `maxItems`.
   Direct paste requests run the same empty-add-item cleanup as the core popover
   flow, so "Add new item" rows do not pile up.
 - **Server-side copy/paste** — copying a block calls `onCopyItem`, which builds
