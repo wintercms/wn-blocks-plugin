@@ -194,7 +194,6 @@ class BlockManager
             // Block's own fields win; component fields fill in the rest.
             $ownFields = (isset($config['fields']) && is_array($config['fields'])) ? $config['fields'] : [];
             $config['fields'] = array_replace($fromComponent, $ownFields);
-
         } catch (\Throwable $e) {
             Log::warning("Winter.Blocks: could not resolve component '{$componentName}': " . $e->getMessage());
         }
