@@ -117,6 +117,17 @@
             try { window.localStorage.setItem(key, val); } catch (e) {}
         }
 
+        // A class rather than an inline style, so that expanding a section does not
+        // reveal fields that an input trigger has hidden.
+        var style = document.createElement('style');
+        style.textContent = '.block-section-hidden { display: none !important; }';
+        document.head.appendChild(style);
+
+        // The element that takes focus and announces the expanded state
+        function toggleTarget(section) {
+            return section.querySelector('.field-section') || section;
+        }
+
         function followingFields(section) {
             var els = [], el = section.nextElementSibling;
             while (el && !el.classList.contains('section-field')) {
@@ -128,19 +139,28 @@
 
         function setCollapsed(section, collapsed) {
             section.classList.toggle('collapsed', collapsed);
+            toggleTarget(section).setAttribute('aria-expanded', collapsed ? 'false' : 'true');
             followingFields(section).forEach(function (el) {
-                el.style.display = collapsed ? 'none' : '';
+                el.classList.toggle('block-section-hidden', collapsed);
             });
         }
 
-        // Scoped to data-widget-id so sections with the same field name in
-        // different block widgets on the same page don't share state.
+        // Identifies the block item holding the section. The name of its _group input
+        // carries the full field path and the item's index.
+        function itemScope(section) {
+            var item = section.closest('.field-block-item');
+            var input = item && item.querySelector(':scope > .field-repeater-form > input[name$="[_group]"]');
+            return input ? input.name + '=' + input.value + ':' : '';
+        }
+
+        // Scoped to the widget and the block item, so sections with the same field
+        // name don't share state.
         function storageKey(section) {
             var name = section.getAttribute('data-field-name') || '';
             if (!name) { return null; }
             var fieldBlocks = section.closest('.field-blocks');
             var widgetId = fieldBlocks ? (fieldBlocks.getAttribute('data-widget-id') || '') : '';
-            return COLLAPSE_PREFIX + (widgetId ? widgetId + ':' : '') + name;
+            return COLLAPSE_PREFIX + (widgetId ? widgetId + ':' : '') + itemScope(section) + name;
         }
 
         function initSections() {
@@ -150,6 +170,8 @@
                 section.classList.add(READY);
                 var header = section.querySelector('.field-section');
                 if (header) { header.classList.add('is-collapsible'); }
+                toggleTarget(section).setAttribute('role', 'button');
+                toggleTarget(section).setAttribute('tabindex', '0');
 
                 // Restore persisted state if present, else fall back to config default.
                 var key = storageKey(section);
@@ -161,13 +183,24 @@
             });
         }
 
-        document.addEventListener('click', function (e) {
-            var section = e.target.closest('.section-field[data-block-collapsible]');
-            if (!section) { return; }
+        function toggle(section) {
             var collapsed = !section.classList.contains('collapsed');
             setCollapsed(section, collapsed);
             var key = storageKey(section);
             if (key) { lsSet(key, collapsed ? '1' : '0'); }
+        }
+
+        document.addEventListener('click', function (e) {
+            var section = e.target.closest('.section-field[data-block-collapsible]');
+            if (section) { toggle(section); }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') { return; }
+            var section = e.target.closest('.section-field[data-block-collapsible]');
+            if (!section || e.target !== toggleTarget(section)) { return; }
+            e.preventDefault();
+            toggle(section);
         });
 
         initSections();
