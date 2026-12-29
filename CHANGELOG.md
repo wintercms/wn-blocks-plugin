@@ -3,15 +3,13 @@
 ## Unreleased
 
 ### Editor UX
-- **Copy / Cut / Paste / Duplicate blocks** — each block has one horizontal
-  toolbar (collapse, copy, cut, paste, duplicate, config, delete). Copy/cut/
-  duplicate place the block's full field data on the clipboard (`sessionStorage`);
-  paste inserts after a block, or appends via a "Paste block" entry at the top
-  of the *+ Add New Item* palette (for empty widgets). Duplicate also clones in
-  place. Paste affordances appear only where the copied block type is offered
-  (respects `allow`/`ignore`/`tags`) and survive navigation within the same
-  browser tab. Direct add/paste/duplicate requests run the same empty-add-item
-  cleanup as the core popover flow, so "Add new item" rows no longer pile up.
+- **Copy and paste blocks**: each block has one horizontal toolbar (collapse,
+  copy, add / paste before, config, delete). Copy places the block's full field
+  data on the clipboard (`sessionStorage`); a "Paste block" entry in the "Add
+  Block" palette inserts it before a chosen block or at the end. The entry only
+  appears where the copied block type is offered (`allow`/`ignore`/`tags`).
+  Direct paste requests run the same empty-add-item cleanup as the core popover
+  flow, so "Add new item" rows do not pile up.
 - **Server-side copy/paste** — copying a block calls `onCopyItem`, which builds
   the block's Form widget server-side and calls `getSaveData()`. This correctly
   captures every field type — switches, mediafinders, and nested repeaters with
@@ -19,5 +17,5 @@
   (`{group, config, data}`) is sent back to `onAddItem` as `_paste_data`, which
   seeds the new item via `getValueFromIndex()` before rendering, so the pasted
   block appears fully populated without a round-trip DOM fill step.
-- Richeditor/codeeditor widgets are automatically refreshed after a paste fill,
-  since the server-populated fields bypass their normal client-side init.
+- Rich-text editors start only when their block scrolls near the viewport, and
+  the page watcher reacts only to added blocks and palettes.

@@ -91,30 +91,29 @@
 
     <?php
     /*
-     * Inline bootstrap for copy/cut/paste/duplicate of blocks. Loaded inline
-     * (rather than only via addJs) so it is guaranteed to reach the page
-     * regardless of widget asset-path resolution or the asset combiner. A
-     * global guard ensures the handlers are registered only once even when
-     * several block widgets render on the same page.
+     * Inline bootstrap for copying and pasting blocks. Loaded inline (rather than
+     * only via addJs) so it is guaranteed to reach the page regardless of widget
+     * asset-path resolution or the asset combiner. A global guard ensures the
+     * handlers are registered only once even when several block widgets render on
+     * the same page.
      *
-     * Copying/duplicating a block round-trips to the server (onCopyItem),
-     * which builds the item's Form widget and calls getSaveData() — this
-     * correctly captures every field type (switches, mediafinders, nested
-     * repeaters) which a client-side DOM scrape cannot. Pasting posts the
-     * clipboard payload back to onAddItem as `_paste_data`, and the server
-     * renders the new item fully populated.
+     * Copying a block round-trips to the server (onCopyItem), which builds the
+     * item's Form widget and calls getSaveData(). This correctly captures every
+     * field type (switches, mediafinders, nested repeaters) which a client-side
+     * DOM scrape cannot. Pasting posts the clipboard payload back to onAddItem as
+     * `_paste_data`, and the server renders the new item fully populated.
      */
     ?>
     <script>
     (function () {
-        if (window.__blockCopyPasteInit) { return; }
-        window.__blockCopyPasteInit = true;
+        if (window.__blockEnhancementsInit) { return; }
+        window.__blockEnhancementsInit = true;
 
         var CLIPBOARD_KEY = 'wnBlocksClipboard';
 
         // --- inject toolbar styles once ------------------------------------
         // Kept here (rather than only in blocks.less) so the per-block toolbar
-        // (collapse / copy / cut / paste / duplicate / config / delete) renders
+        // (collapse / copy / add-or-paste before / config / delete) renders
         // correctly even if the compiled CSS is stale.
         (function injectToolbarCss() {
             if (document.getElementById('wn-blocks-toolbar-css')) { return; }
@@ -132,12 +131,7 @@
                 'background:rgba(0,0,0,.06);color:#333;text-decoration:none}' +
                 '.block-item-action-remove:hover{color:#cc3300}' +
                 '.field-block-item.collapsed>.repeater-item-remove .repeater-item-collapse-one' +
-                '{transform:rotate(180deg)}' +
-                // Dim-show the toolbar on blocks where clipboard paste is available so the
-                // user sees the paste icon without having to hover. Full opacity on hover.
-                '.field-block-item.has-paste>.repeater-item-remove.block-item-toolbar{opacity:.45!important}' +
-                '.field-block-item.has-paste.hover>.repeater-item-remove.block-item-toolbar,' +
-                '.field-block-item.has-paste.focus>.repeater-item-remove.block-item-toolbar{opacity:1!important}';
+                '{transform:rotate(180deg)}';
             var style = document.createElement('style');
             style.id = 'wn-blocks-toolbar-css';
             style.textContent = css;
@@ -152,7 +146,7 @@
             try { window.sessionStorage.setItem(key, val); } catch (e) {}
         }
 
-        // --- block clipboard (copy / cut / paste) -------------------------
+        // --- block clipboard (copy / paste) ---------------------------------
         function getClipboard() {
             try {
                 var raw = ssGet(CLIPBOARD_KEY);
@@ -179,7 +173,6 @@
                     try { payload = JSON.parse(response.result); } catch (e) { return; }
                     if (!payload || !payload.group) { return; }
                     ssSet(CLIPBOARD_KEY, JSON.stringify(payload));
-                    updatePasteButtons();
                     if (typeof done === 'function') { done(payload); }
                 }
             });
@@ -191,22 +184,6 @@
             if (!fieldBlocks) { return false; }
             var list = fieldBlocks.getAttribute('data-block-codes') || '';
             return list.split(',').indexOf(group) !== -1;
-        }
-
-        // Show/hide paste affordances based on clipboard state and widget availability.
-        // Per-item paste buttons show only when the clipboard holds a block this
-        // widget accepts. (The append case is handled in the Add-Item palette.)
-        function updatePasteButtons() {
-            var cb = getClipboard();
-            var ok = cb && cb.group;
-            document.querySelectorAll('[data-block-paste]').forEach(function (btn) {
-                var fieldBlocks = btn.closest('.field-blocks');
-                var show = ok && blockTypeAvailable(fieldBlocks, cb.group);
-                btn.style.display = show ? '' : 'none';
-                // Add/remove has-paste on the parent li so the CSS can dim-show the toolbar.
-                var li = btn.closest('.field-block-item');
-                if (li) { li.classList.toggle('has-paste', !!show); }
-            });
         }
 
         // The onAddItem AJAX handler name, rendered server-side on .field-blocks.
@@ -229,10 +206,13 @@
         // Fire onAddItem with the copied block's data so the server renders the
         // new item fully populated. We only remember where to move the new <li>
         // once it arrives; the server handles all field population.
-        function requestPaste(fieldBlocks, payload, afterLi) {
+        // `position` is 'after' (default — the palette's "Paste
+        // block" entry when opened normally) or 'before' (the per-item
+        // "Add / paste before" button), relative to `targetLi`.
+        function requestPaste(fieldBlocks, payload, targetLi, position) {
             var handler = findAddHandler(fieldBlocks);
             if (!handler || typeof $ === 'undefined' || !payload || !payload.group) { return; }
-            window.__pendingPasteMove = { afterLi: afterLi || null };
+            window.__pendingPasteMove = { targetLi: targetLi || null, position: position || 'after' };
             $(window).one('ajaxUpdateComplete', function () {
                 cleanupAddItems(fieldBlocks);
             });
@@ -268,39 +248,17 @@
             copyItemToClipboard(li);
         });
 
-        // Duplicate button: clone this block in place (insert a copy right after it)
-        // and also place it on the clipboard so it can be pasted into other widgets.
-        document.addEventListener('click', function (e) {
-            var btn = e.target.closest('[data-block-duplicate]');
-            if (!btn) { return; }
-            e.preventDefault();
-            e.stopPropagation();
-            var li = btn.closest('.field-block-item');
-            if (!li) { return; }
-            copyItemToClipboard(li, function (payload) {
-                requestPaste(li.closest('.field-blocks'), payload, li);
-            });
-        });
-
-        // Cut button: copy then trigger the existing remove button (with confirm).
-        document.addEventListener('click', function (e) {
-            var btn = e.target.closest('[data-block-cut]');
-            if (!btn) { return; }
-            e.stopPropagation();
-            var li = btn.closest('.field-block-item');
-            if (!li) { return; }
-            copyItemToClipboard(li, function () {
-                var removeBtn = li.querySelector('[data-repeater-remove]');
-                if (removeBtn) { removeBtn.click(); }
-            });
-        });
-
         // Remember which widget's Add-Item palette is open, so a paste entry
         // injected into the (body-level) popover knows where to insert.
+        // A real click on an add button also drops any "insert before" target left
+        // over from a palette that was closed without a choice. The scripted click
+        // used by the insert-before button is not trusted, so its target survives.
         document.addEventListener('click', function (e) {
             var add = e.target.closest('[data-repeater-add-group]');
-            if (add) { window.__activeBlocksWidget = add.closest('.field-blocks'); }
-        });
+            if (!add) { return; }
+            window.__activeBlocksWidget = add.closest('.field-blocks');
+            if (e.isTrusted) { window.__pendingPasteMove = null; }
+        }, true);
 
         // Inject a "Paste block" entry at the top of the Add-Item palette grid.
         // Looks identical to real block items. Injected once per palette open;
@@ -330,7 +288,19 @@
                 '<div><span class="title">Paste block</span>' +
                 '<span class="description">Insert copied block</span></div>';
             a.addEventListener('click', function () {
-                requestPaste(capturedFieldBlocks, capturedPayload, null);
+                // If this palette was opened via a per-item "insert before" button,
+                // window.__pendingPasteMove still holds that target/position (nothing
+                // has cleared it yet, since no new .field-block-item exists) — honour
+                // it so "Paste block" lands in the same place a normal add would.
+                // Opened from the bottom "Add new item" control, there's no pending
+                // target, so this just appends as before.
+                var pending = window.__pendingPasteMove;
+                requestPaste(
+                    capturedFieldBlocks,
+                    capturedPayload,
+                    pending ? pending.targetLi : null,
+                    pending ? pending.position : 'after'
+                );
             });
 
             var item = document.createElement('div');
@@ -340,51 +310,117 @@
             grid.insertBefore(item, grid.firstChild);
         }
 
-        // Paste button on each block item — inserts the copied block immediately
-        // after it. Fires onAddItem; the MutationObserver moves the new <li> into place.
+        // Insert-before button on each block item — opens the same "add block"
+        // type palette as the bottom "Add new item" control (including its
+        // injected "Paste block" entry when the clipboard holds something this
+        // widget accepts, so one button covers both "add a new block" and
+        // "paste the copied block" here). The resulting <li> — whichever kind —
+        // is moved to sit above this item instead of being appended at the end,
+        // via the same pending-move mechanism the palette's paste entry uses.
+        //
+        // Preferred path: call the widget's own clickAddGroupButton directly so
+        // the popover anchors at the button the user actually clicked (proven
+        // to exist and work, since clicking the real "Add new item" control —
+        // the fallback below — successfully opens it, just anchored in the
+        // wrong place). Falls back to clicking the real control only if the
+        // widget instance can't be found for some reason.
         document.addEventListener('click', function (e) {
-            var btn = e.target.closest('[data-block-paste]');
-            if (!btn || !btn.closest('.field-block-item')) { return; }
+            var btn = e.target.closest('[data-block-insert-before]');
+            if (!btn) { return; }
             e.preventDefault();
             e.stopPropagation();
-            var cb = getClipboard();
-            if (!cb || !cb.group) { return; }
             var li = btn.closest('.field-block-item');
-            requestPaste(li.closest('.field-blocks'), cb, li);
+            var fieldBlocks = btn.closest('.field-blocks');
+            if (!li || !fieldBlocks) { return; }
+
+            window.__activeBlocksWidget = fieldBlocks;
+            window.__pendingPasteMove = { targetLi: li, position: 'before' };
+
+            var instance = (typeof $ !== 'undefined') ? $(fieldBlocks).data('wn.blocks') : null;
+            if (instance && typeof instance.clickAddGroupButton === 'function') {
+                instance.clickAddGroupButton({ target: btn });
+                return;
+            }
+
+            var addBtn = fieldBlocks.querySelector(
+                '.field-repeater-add-item > [data-repeater-add-group]'
+            );
+            if (addBtn) { addBtn.click(); }
         });
 
-        // --- refresh rich text / code editors after a paste fill ----------
-        // The server fills the new item's fields directly into the DOM, which
-        // bypasses the richeditor/codeeditor widgets' own init — so their visual
-        // editor still shows empty. Re-sync them from the underlying textarea
-        // once the item is in place.
-        function refreshRichWidgets(li) {
-            if (typeof $ === 'undefined' || !li) { return; }
-            $(li).find('[data-control="richeditor"]').each(function () {
-                var $el = $(this);
-                if ($el.data('oc.richeditor') && typeof $el.richEditor === 'function') {
-                    $el.richEditor('setContent', $el.val());
-                }
-            });
-            $(li).find('[data-control="codeeditor"]').each(function () {
-                var $el = $(this);
-                if ($el.data('oc.codeeditor') && typeof $el.codeEditor === 'function') {
-                    $el.codeEditor('refresh');
+        // Add the "Paste block" entry to any open Add-Item palette grid;
+        // the data-paste-group guard makes it idempotent.
+        function applyPalettePaste() {
+            document.querySelectorAll('.blocks-group-grid').forEach(injectPalettePaste);
+        }
+
+        // --- lazy rich-text (WYSIWYG) editor init --------------------------
+        // Each richeditor field was rendered with data-control-deferred instead
+        // of data-control (see _block_item.php) so core's own
+        // `$(document).render()` scan skips it. Boot the real editor only once
+        // its block scrolls near the viewport, instead of every rich-text block
+        // on the page paying for a Froala instance at once.
+        function activateRichEditor(el) {
+            if (typeof $ === 'undefined' || !el || el.hasAttribute('data-control')) { return; }
+            el.removeAttribute('data-control-deferred');
+            el.setAttribute('data-control', 'richeditor');
+            $(el).richEditor();
+        }
+
+        var richEditorObserver = ('IntersectionObserver' in window)
+            ? new IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) {
+                    if (!entry.isIntersecting) { return; }
+                    activateRichEditor(entry.target);
+                    richEditorObserver.unobserve(entry.target);
+                });
+            }, { rootMargin: '200px 0px' })
+            : null;
+
+        function observeDeferredRichEditors() {
+            document.querySelectorAll('[data-control-deferred="richeditor"]').forEach(function (el) {
+                if (richEditorObserver) {
+                    richEditorObserver.observe(el);
+                } else {
+                    // No IntersectionObserver support — fall back to core's
+                    // normal "initialize everything immediately" behaviour.
+                    activateRichEditor(el);
                 }
             });
         }
 
         // --- shared init + observer ----------------------------------------
         function runAll() {
-            document.querySelectorAll('.blocks-group-grid').forEach(injectPalettePaste);
+            applyPalettePaste();
+            observeDeferredRichEditors();
         }
 
+        // Full init on first load — includes add-item cleanup, which the
+        // observer only repeats when new DOM nodes actually appear.
         runAll();
-        updatePasteButtons();
         document.querySelectorAll('.field-blocks').forEach(cleanupAddItems);
 
+        // applyPalettePaste and observeDeferredRichEditors walk the whole document
+        // with querySelectorAll. Re-running them on every DOM mutation anywhere on a
+        // busy backend page (code editors, tooltips, other widgets redrawing) is
+        // wasteful, so only do so once a batch added something relevant: a new block
+        // item or a newly opened add/paste palette.
+        var RELEVANT_SELECTOR = '.field-block-item, .blocks-group-grid, [data-control-deferred="richeditor"]';
+        function mutationsAddRelevantNode(mutations) {
+            for (var i = 0; i < mutations.length; i++) {
+                var added = mutations[i].addedNodes;
+                for (var j = 0; j < added.length; j++) {
+                    var node = added[j];
+                    if (node.nodeType !== 1) { continue; }
+                    if (typeof node.matches === 'function' && node.matches(RELEVANT_SELECTOR)) { return true; }
+                    if (typeof node.querySelector === 'function' && node.querySelector(RELEVANT_SELECTOR)) { return true; }
+                }
+            }
+            return false;
+        }
+
         var scheduled = false;
-        var pendingNewNodes = false;
+        var relevantNewNodes = false;
         var observer = new MutationObserver(function (mutations) {
             // When a paste is pending, find the newly added block <li>, move it after
             // the source block, and fill its fields — all before the debounced runAll fires.
@@ -396,36 +432,33 @@
                                 node.classList.contains('field-block-item')) {
                             window.__pendingPasteMove = null;
                             // The server already populated the fields; we only
-                            // move the new item to sit after the source block,
-                            // then refresh any rich text / code editor widgets.
-                            if (pending.afterLi && pending.afterLi.parentNode) {
-                                pending.afterLi.parentNode.insertBefore(
-                                    node, pending.afterLi.nextSibling
+                            // move the new item to sit before/after the target block.
+                            if (pending.targetLi && pending.targetLi.parentNode) {
+                                pending.targetLi.parentNode.insertBefore(
+                                    node,
+                                    pending.position === 'before'
+                                        ? pending.targetLi
+                                        : pending.targetLi.nextSibling
                                 );
                             }
-                            refreshRichWidgets(node);
                         }
                     });
                 }
             }
-            // Track whether any element nodes were added in this batch.
-            // updatePasteButtons and cleanupAddItems are called explicitly by
-            // copy/cut/duplicate handlers; the observer only needs to run them
-            // when the DOM gains new elements (e.g. a block was added).
-            if (!pendingNewNodes) {
-                pendingNewNodes = mutations.some(function (m) { return m.addedNodes.length > 0; });
+
+            if (!relevantNewNodes) {
+                relevantNewNodes = mutationsAddRelevantNode(mutations);
             }
+            if (!relevantNewNodes) { return; }
+
             if (scheduled) { return; }
             scheduled = true;
             setTimeout(function () {
                 scheduled = false;
-                var hadNewNodes = pendingNewNodes;
-                pendingNewNodes = false;
-                runAll();
-                if (hadNewNodes) {
-                    updatePasteButtons();
-                    document.querySelectorAll('.field-blocks').forEach(cleanupAddItems);
-                }
+                relevantNewNodes = false;
+                applyPalettePaste();
+                observeDeferredRichEditors();
+                document.querySelectorAll('.field-blocks').forEach(cleanupAddItems);
             }, 0);
         });
         function startObserving() {

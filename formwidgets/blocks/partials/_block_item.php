@@ -15,7 +15,10 @@ $itemIcon = $this->getGroupIcon($groupCode);
     <?php
     /*
      * All item controls live in one horizontal toolbar so they never overflow.
-     * Order: collapse, copy, cut, paste, duplicate, [config], delete.
+     * Order: collapse, copy, add/paste before, [config], delete.
+     *
+     * No separate cut/duplicate buttons: copy + delete already does what cut
+     * did, and copy + add/paste-before already does what duplicate did.
      */
     ?>
     <div class="repeater-item-remove block-item-toolbar">
@@ -29,14 +32,8 @@ $itemIcon = $this->getGroupIcon($groupCode);
             <button type="button" class="block-item-action" aria-label="Copy block" title="Copy" data-block-copy>
                 <i class="icon-copy"></i>
             </button>
-            <button type="button" class="block-item-action" aria-label="Cut block" title="Cut" data-block-cut>
-                <i class="icon-scissors"></i>
-            </button>
-            <button type="button" class="block-item-action" aria-label="Paste after this block" title="Paste after" data-block-paste style="display:none">
-                <i class="icon-paste"></i>
-            </button>
-            <button type="button" class="block-item-action" aria-label="Duplicate block" title="Duplicate" data-block-duplicate>
-                <i class="icon-clone"></i>
+            <button type="button" class="block-item-action" aria-label="Add or paste a block before this one" title="Add / paste before" data-block-insert-before>
+                <i class="icon-plus"></i>
             </button>
         <?php endif ?>
 
@@ -86,7 +83,24 @@ $itemIcon = $this->getGroupIcon($groupCode);
          data-refresh-handler="<?= $this->getEventHandler('onRefresh') ?>"
          data-refresh-data="'_repeater_index': '<?= $indexValue ?>', '_repeater_group': '<?= $groupCode ?>'">
         <?php foreach ($widget->getFields() as $field): ?>
-            <?= $widget->renderField($field) ?>
+            <?php
+                $fieldHtml = $widget->renderField($field);
+
+                /*
+                 * Defer WYSIWYG editor bootstrap (Froala, via data-control="richeditor")
+                 * until this block scrolls into view. Booting one editor instance per
+                 * rich-text field, for every block on the page, at once — is the
+                 * dominant cost on pages with several rich-text blocks and is what
+                 * causes the visible "block shells first, formatted content a moment
+                 * later" effect. The actual content is already in the plain <textarea>
+                 * below unaffected; only the rich preview is deferred. See the
+                 * lazy-init script in _block.php.
+                 */
+                if (($field->type ?? null) === 'richeditor') {
+                    $fieldHtml = preg_replace('/data-control="richeditor"/', 'data-control-deferred="richeditor"', $fieldHtml, 1);
+                }
+            ?>
+            <?= $fieldHtml ?>
         <?php endforeach ?>
 
         <input type="hidden" name="<?= $widget->arrayName ?>[_group]" value="<?= $groupCode ?>" />
