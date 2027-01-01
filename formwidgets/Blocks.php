@@ -3,6 +3,7 @@
 namespace Winter\Blocks\FormWidgets;
 
 use Backend\FormWidgets\Repeater;
+use Crypt;
 use Lang;
 use Winter\Blocks\Classes\BlockManager;
 use Winter\Storm\Exception\ApplicationException;
@@ -53,6 +54,9 @@ class Blocks extends Repeater
     {
         $this->addCss('css/blocks.css', 'Winter.Blocks');
         $this->addJs('js/blocks.js', 'Winter.Blocks');
+        // Collapsible-section behaviour is bootstrapped inline in the block
+        // widget partial (formwidgets/blocks/partials/_block.php) so it loads
+        // reliably regardless of asset-path resolution or the asset combiner.
     }
 
     /**
@@ -96,6 +100,12 @@ class Blocks extends Repeater
          * Give repeated form field widgets an opportunity to process the data.
          */
         foreach ($value as $index => $data) {
+            // A block without a definition has no fields to save: put back what was stored.
+            if (isset($data['_unavailable'])) {
+                $value[$index] = $this->decodeUnavailableData($data['_unavailable']);
+                continue;
+            }
+
             if (isset($this->formWidgets[$index])) {
                 $value[$index] = array_merge($this->formWidgets[$index]->getSaveData(), [
                     '_group' => $data['_group'],
@@ -203,12 +213,12 @@ class Blocks extends Repeater
             }
 
             $definitions[$code] = [
-                'code' => $code,
-                'name' => array_get($config, 'name'),
-                'icon' => array_get($config, 'icon', 'icon-square-o'),
-                'description' => array_get($config, 'description'),
-                'fields' => array_get($config, 'fields'),
-                'config' => array_get($config, 'config', null),
+                'code'          => $code,
+                'name'          => array_get($config, 'name'),
+                'icon'          => array_get($config, 'icon', 'icon-square-o'),
+                'description'   => array_get($config, 'description'),
+                'fields'        => $this->normalizeBlockFields((array) array_get($config, 'fields', [])),
+                'config'        => array_get($config, 'config', null),
             ];
         }
 
@@ -217,6 +227,50 @@ class Blocks extends Repeater
 
         $this->groupDefinitions = $definitions;
         $this->useGroups = true;
+    }
+
+    /**
+     * Translates block YAML shorthands before the fields are handed to the form widget.
+     *
+     * Supported shorthands on `type: section` fields:
+     *   collapsible: true          — makes the section click-to-collapse
+     *   collapsed: true|false      — initial state (true = start collapsed, false = start open)
+     *                                defaults to true when collapsible is set
+     */
+    protected function normalizeBlockFields(array $fields): array
+    {
+        foreach ($fields as &$field) {
+            if (($field['type'] ?? '') !== 'section') {
+                continue;
+            }
+
+            if (!array_key_exists('collapsible', $field)) {
+                continue;
+            }
+
+            if ($field['collapsible']) {
+                $startCollapsed = $field['collapsed'] ?? true;
+
+                // Use our own data attribute (NOT data-field-collapsible) so the
+                // core form widget's bindCollapsibleSections() never touches these
+                // sections. Core re-runs that on every FormWidget init — including
+                // when a nested repeater adds an item — which would re-collapse and
+                // double-bind handlers on sections the user manually opened. We own
+                // the behaviour entirely in the inline bootstrap instead.
+                $field['containerAttributes'] = array_merge(
+                    $field['containerAttributes'] ?? [],
+                    ['data-block-collapsible' => 1]
+                );
+
+                if (!$startCollapsed) {
+                    $field['containerAttributes']['data-block-collapsible-open'] = 1;
+                }
+            }
+
+            unset($field['collapsible'], $field['collapsed']);
+        }
+
+        return $fields;
     }
 
     /**
@@ -262,6 +316,39 @@ class Blocks extends Repeater
         }
 
         return true;
+    }
+
+    /**
+     * Determines if a definition for the block type is available to this widget. A type may be
+     * missing because it was removed, renamed or is excluded by `allow`, `ignore` or `tags`.
+     */
+    public function hasBlockDefinition(?string $groupCode): bool
+    {
+        return $groupCode !== null && isset($this->groupDefinitions[$groupCode]);
+    }
+
+    /**
+     * Returns the stored data of the item at the given index.
+     */
+    public function getUnavailableData(int $index): array
+    {
+        $data = $this->getValueFromIndex($index);
+
+        // A posted form carries the data in its encrypted form.
+        return isset($data['_unavailable']) ? $this->decodeUnavailableData($data['_unavailable']) : (array) $data;
+    }
+
+    /**
+     * Encrypts the data of an unavailable block, so that it can travel through the form unaltered.
+     */
+    public function encodeUnavailableData(array $data): string
+    {
+        return Crypt::encryptString(json_encode($data));
+    }
+
+    protected function decodeUnavailableData(string $payload): array
+    {
+        return json_decode(Crypt::decryptString($payload), true);
     }
 
     /**

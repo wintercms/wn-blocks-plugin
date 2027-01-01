@@ -20,6 +20,9 @@ return [
             'media_file' => 'File',
         ],
     ],
+    'errors' => [
+        'unavailable_block' => 'This block type is not available here. Its content is kept unchanged when you save.',
+    ],
     'tabs' => [
         'display' => 'Display',
     ],
