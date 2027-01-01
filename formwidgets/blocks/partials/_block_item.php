@@ -69,7 +69,15 @@ $itemIcon = $this->getGroupIcon($groupCode);
          data-refresh-handler="<?= $this->getEventHandler('onRefresh') ?>"
          data-refresh-data="'_repeater_index': '<?= $indexValue ?>', '_repeater_group': '<?= $groupCode ?>'">
         <?php foreach ($widget->getFields() as $field): ?>
-            <?= $widget->renderField($field) ?>
+            <?php
+            $fieldHtml = $widget->renderField($field);
+
+            // The editor starts once the block comes into view, see _block.php
+            if (($field->config['widget'] ?? null) === 'richeditor') {
+                $fieldHtml = str_replace('data-control="richeditor"', 'data-control-deferred="richeditor"', $fieldHtml);
+            }
+            ?>
+            <?= $fieldHtml ?>
         <?php endforeach ?>
 
         <input type="hidden" name="<?= $widget->arrayName ?>[_group]" value="<?= $groupCode ?>" />

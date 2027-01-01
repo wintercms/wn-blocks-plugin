@@ -234,6 +234,25 @@ include:
 
 ---
 
+## Recently used blocks
+
+When adding a block from the palette, the blocks you use most recently are pinned to the top of the list (tracked per browser in `localStorage`, most-recent first). This speeds up repetitive content building where the same few block types are added over and over. No configuration is required.
+
+---
+
+## Performance
+
+`BlockManager::getConfigs()` caches built block configs across requests (via
+Laravel's cache facade), keyed by a signature derived from every registered
+`.block` file's mtime. The cache self-invalidates whenever a `.block` file is
+added, removed, or edited — no manual `php artisan cache:clear` needed. A
+per-request in-memory memo additionally avoids recomputing the signature more
+than once per request.
+
+The rich text editors of blocks start only when they come into view, which makes pages with many blocks open faster.
+
+---
+
 ## Using the `blocks` FormWidget
 
 In order to provide an interface for managing block-based content, this plugin provides the `blocks` FormWidget. This widget can be used in the backend as a form field to manage blocks.

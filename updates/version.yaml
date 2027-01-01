@@ -19,4 +19,6 @@
 '2.1.0':
     - 'Collapsible sections with persisted state'
     - 'Shared field includes with nested include resolution'
+    - 'Block configurations cached across requests, rich text editors started on demand'
+    - 'Recently used blocks pinned to the Add Block palette'
     - 'Fixed the editor crashing on a block type that is not available, and kept its content when saving'

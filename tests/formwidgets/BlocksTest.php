@@ -4,11 +4,13 @@ namespace Winter\Blocks\Tests\FormWidgets;
 
 use Backend\Classes\Controller;
 use Backend\Classes\FormField;
+use Backend\Classes\WidgetManager;
 use Backend\Widgets\Form;
 use Cms\Classes\Theme;
 use System\Tests\Bootstrap\PluginTestCase;
 use Winter\Blocks\Classes\BlockManager;
 use Winter\Blocks\FormWidgets\Blocks;
+use Winter\Blocks\Tests\Fixtures\Classes\RichEditorTestDouble;
 use Winter\Blocks\Tests\Fixtures\Models\Page;
 use Winter\Storm\Support\Facades\Config;
 use Winter\Storm\Support\Facades\Event;
@@ -202,5 +204,19 @@ class BlocksTest extends PluginTestCase
         $posted = ['_group' => 'gone', '_unavailable' => $widget->encodeUnavailableData($stored)];
 
         $this->assertEquals([$stored], $widget->getSaveValue([$posted]));
+    }
+
+    /**
+     * @testdox leaves starting rich text editors to the browser
+     */
+    public function testRichEditorsAreDeferred()
+    {
+        WidgetManager::instance()->registerFormWidget(RichEditorTestDouble::class, 'richeditor');
+        BlockManager::instance()->registerBlock('richtext', dirname(__DIR__, 2) . '/blocks/richtext.block');
+
+        $html = $this->createTestFormWidget([], [['_group' => 'richtext', 'content' => '<p>Text</p>']])->render();
+
+        $this->assertStringContainsString('data-control-deferred="richeditor"', $html);
+        $this->assertStringNotContainsString('data-control="richeditor"', $html);
     }
 }
