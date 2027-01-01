@@ -16,3 +16,5 @@
     - 'Fixed nested block configuration values conflicting with each other'
     - 'Fixed the loading order of the `BlockManager`'
     - 'Fixed the block configuration popover not closing in the CMS page editor'
+'2.1.0':
+    - 'Fixed the editor crashing on a block type that is not available, and kept its content when saving'

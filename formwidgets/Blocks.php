@@ -3,6 +3,7 @@
 namespace Winter\Blocks\FormWidgets;
 
 use Backend\FormWidgets\Repeater;
+use Crypt;
 use Lang;
 use Winter\Blocks\Classes\BlockManager;
 use Winter\Storm\Exception\ApplicationException;
@@ -96,6 +97,12 @@ class Blocks extends Repeater
          * Give repeated form field widgets an opportunity to process the data.
          */
         foreach ($value as $index => $data) {
+            // A block without a definition has no fields to save: put back what was stored.
+            if (isset($data['_unavailable'])) {
+                $value[$index] = $this->decodeUnavailableData($data['_unavailable']);
+                continue;
+            }
+
             if (isset($this->formWidgets[$index])) {
                 $value[$index] = array_merge($this->formWidgets[$index]->getSaveData(), [
                     '_group' => $data['_group'],
@@ -262,6 +269,39 @@ class Blocks extends Repeater
         }
 
         return true;
+    }
+
+    /**
+     * Determines if a definition for the block type is available to this widget. A type may be
+     * missing because it was removed, renamed or is excluded by `allow`, `ignore` or `tags`.
+     */
+    public function hasBlockDefinition(?string $groupCode): bool
+    {
+        return $groupCode !== null && isset($this->groupDefinitions[$groupCode]);
+    }
+
+    /**
+     * Returns the stored data of the item at the given index.
+     */
+    public function getUnavailableData(int $index): array
+    {
+        $data = $this->getValueFromIndex($index);
+
+        // A posted form carries the data in its encrypted form.
+        return isset($data['_unavailable']) ? $this->decodeUnavailableData($data['_unavailable']) : (array) $data;
+    }
+
+    /**
+     * Encrypts the data of an unavailable block, so that it can travel through the form unaltered.
+     */
+    public function encodeUnavailableData(array $data): string
+    {
+        return Crypt::encryptString(json_encode($data));
+    }
+
+    protected function decodeUnavailableData(string $payload): array
+    {
+        return json_decode(Crypt::decryptString($payload), true);
     }
 
     /**

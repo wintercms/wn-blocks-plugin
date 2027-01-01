@@ -34,7 +34,7 @@ class BlocksTest extends PluginTestCase
         Theme::resetCache();
     }
 
-    protected function createTestFormWidget(array $config = []): Blocks
+    protected function createTestFormWidget(array $config = [], ?array $value = null): Blocks
     {
         Theme::load('blocktest');
         $controller = new Controller();
@@ -45,9 +45,12 @@ class BlocksTest extends PluginTestCase
         ]);
         $form->bindToController();
 
+        $field = new FormField('content', 'Content');
+        $field->value = $value;
+
         $widget = new Blocks(
             $controller,
-            new FormField('content', 'Content'),
+            $field,
             array_merge($config, [
                 'parentForm' => $form,
                 'model' => $model,
@@ -78,5 +81,24 @@ class BlocksTest extends PluginTestCase
         $this->assertEquals('Rich text', $widget->getGroupTitle('richtext'));
         $this->assertEquals('Title', $widget->getGroupTitle('title'));
         $this->assertNull($widget->getGroupTitle('container'));
+    }
+
+    /**
+     * @testdox renders and saves a block whose type is not available without losing its content
+     */
+    public function testKeepsContentOfUnavailableBlock()
+    {
+        BlockManager::instance()->registerBlock('title', $this->fixturePath . 'title.block');
+
+        $stored = ['_group' => 'gone', '_config' => null, 'content' => 'Keep me', 'nested' => [['_group' => 'title']]];
+        $widget = $this->createTestFormWidget([], [$stored]);
+
+        $html = $widget->render();
+        $this->assertStringContainsString('field-block-item-unavailable', $html);
+
+        // The editor posts only the encrypted copy of an unavailable block.
+        $posted = ['_group' => 'gone', '_unavailable' => $widget->encodeUnavailableData($stored)];
+
+        $this->assertEquals([$stored], $widget->getSaveValue([$posted]));
     }
 }

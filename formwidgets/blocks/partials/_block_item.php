@@ -1,16 +1,20 @@
 <?php
 $groupCode = $this->getGroupCodeFromIndex($indexValue);
+if (!$this->hasBlockDefinition($groupCode)) {
+    echo $this->makePartial('block_item_unavailable', ['widget' => $widget, 'indexValue' => $indexValue]);
+    return;
+}
 $groupConfig = $this->getGroupConfigFromIndex($indexValue);
 $itemTitle = $this->getGroupTitle($groupCode);
 $itemDescription = $this->getGroupDescription($groupCode);
 $itemIcon = $this->getGroupIcon($groupCode);
 ?>
 <li
-    class="field-repeater-item field-block-item<?php if (!count($widget->getFields())): ?> empty<?php endif ?>"
-    <?php if ($mode === 'grid'): ?>style="min-height: <?= $rowHeight ?>px"<?php endif ?>
+    class="field-repeater-item field-block-item<?= !count($widget->getFields()) ? ' empty' : '' ?>"
+    <?= $mode === 'grid' ? 'style="min-height: ' . $rowHeight . 'px"' : '' ?>
 >
 
-    <?php if (!$this->previewMode) : ?>
+    <?php if (!$this->previewMode): ?>
         <div class="repeater-item-remove">
             <button
                 type="button"
@@ -35,7 +39,7 @@ $itemIcon = $this->getGroupIcon($groupCode);
 
     <div class="repeater-item-collapsed-handle">&nbsp;</div>
 
-    <div class="repeater-item-title<?php if (!$this->previewMode && $sortable): ?> repeater-item-handle <?= $this->getId('items') ?>-handle"<?php endif ?>>
+    <div class="repeater-item-title<?= !$this->previewMode && $sortable ? ' repeater-item-handle ' . $this->getId('items') . '-handle' : '' ?>">
         <span class="icon">
             <i class="<?= $itemIcon ?>"></i>
         </span>
@@ -64,7 +68,7 @@ $itemIcon = $this->getGroupIcon($groupCode);
          data-control="formwidget"
          data-refresh-handler="<?= $this->getEventHandler('onRefresh') ?>"
          data-refresh-data="'_repeater_index': '<?= $indexValue ?>', '_repeater_group': '<?= $groupCode ?>'">
-        <?php foreach ($widget->getFields() as $field) : ?>
+        <?php foreach ($widget->getFields() as $field): ?>
             <?= $widget->renderField($field) ?>
         <?php endforeach ?>
 
